@@ -90,10 +90,10 @@ class Recipes(unittest.TestCase):
 
     def test_omarchy_a_waits_for_its_first_release_then_bump_pins_it(self):
         commit = 'c' * 40
-        archive = b'omarchy-a v0.4.0'
+        archive = b'omarchy-a v99.0.0'
         digest = hashlib.sha256(archive).hexdigest()
-        replies = {'repos/OrchardLinux/omarchy-a/releases/latest': {'tag_name': 'v0.4.0'},
-                   'repos/OrchardLinux/omarchy-a/commits/v0.4.0': {'sha': commit}}
+        replies = {'repos/OrchardLinux/omarchy-a/releases/latest': {'tag_name': 'v99.0.0'},
+                   'repos/OrchardLinux/omarchy-a/commits/v99.0.0': {'sha': commit}}
         with tempfile.TemporaryDirectory() as directory:
             packages = Path(directory) / 'packages'
             shutil.copytree(ROOT / 'packages/omarchy-a', packages / 'omarchy-a')
@@ -106,7 +106,7 @@ class Recipes(unittest.TestCase):
                     mock.patch('sys.stdout', io.StringIO()):
                 self.assertTrue(pkgrepo.waiting('omarchy-a'))
                 self.assertTrue(pkgrepo.bump_one('omarchy-a'))
-                self.assertEqual(pkgrepo.recipe('omarchy-a')['version'], '0.4.0-1')
+                self.assertEqual(pkgrepo.recipe('omarchy-a')['version'], '99.0.0-1')
                 self.assertFalse(pkgrepo.waiting('omarchy-a'))
                 pkgrepo.check()
             fetch.assert_called_once_with(f'https://github.com/OrchardLinux/omarchy-a/archive/{commit}.tar.gz')
