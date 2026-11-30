@@ -15,11 +15,11 @@ repo=$(dirname "$here")
 base=$1 package=$2 arch=$3 version=$4
 out=${OUT:-$repo/out}
 mkdir -p "$out"
-mounts=(-v "$repo:/repo:ro" -v "$out:/out")
+mounts=(-v "$repo:/repo:ro,z" -v "$out:/out:z")
 [[ -z ${PACKAGER:-} ]] || mounts+=(-e PACKAGER)
 if [[ ${CCACHE:-} == 1 ]]; then
   mkdir -p "$repo/.ccache"
-  mounts+=(-v "$repo/.ccache:/ccache")
+  mounts+=(-v "$repo/.ccache:/ccache:z")
 fi
 if [[ $base == alpine ]]; then
   # The signing key, when the repository has one (docs/signing.md); else abuild makes one for this build.
@@ -28,6 +28,6 @@ if [[ $base == alpine ]]; then
 else
   # The published repository, for what the package needs from it.
   mounts+=(-e ORCHARD_SERVER_BASE="https://github.com/${GITHUB_REPOSITORY:-OrchardLinux/packages}/releases/download")
-  [[ -z ${LOCAL_REPO:-} ]] || mounts+=(-v "$(cd "$LOCAL_REPO" && pwd):/local:ro")
+  [[ -z ${LOCAL_REPO:-} ]] || mounts+=(-v "$(cd "$LOCAL_REPO" && pwd):/local:ro,z")
   "$here/container" "$arch" "${mounts[@]}" -- bash /repo/ci/container-build "$package" "$version"
 fi
