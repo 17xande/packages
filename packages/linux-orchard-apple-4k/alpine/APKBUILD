@@ -5,7 +5,7 @@
 # checksum (`tools/pkgrepo orchard-release VERSION` writes both).
 pkgname=linux-orchard-apple-4k
 _platform=apple-4k
-pkgver=0.3.8
+pkgver=0.3.16
 pkgrel=0
 pkgdesc="orchard's Linux kernel, modules, device trees and initrd for Apple A7, A8 and A8X"
 url="https://github.com/OrchardLinux/orchard"
@@ -28,5 +28,5 @@ package() {
 }
 
 sha512sums="
-b067d22d91d445a059d2fa050e4e37880b55523f5cc05f04b67e0c9906e587550508db19bedb850b17c5ad02681196d3b6511945f66b720a484bb0892c3c2a06  platform-$_platform-$pkgver.tar.gz
+c772e8de9500de0dd4f00ead826a5e0116dad7797d62d274b43fcb524e3c387ef0de9e02098a09d1b5e4de024fa4f2d707f4b94102facc41a8b6c157e3c8b458  platform-$_platform-$pkgver.tar.gz
 "
