@@ -5,7 +5,7 @@
 # checksum (`tools/pkgrepo orchard-release VERSION` writes both).
 pkgname=linux-orchard-apple-16k
 _platform=apple-16k
-pkgver=0.3.19
+pkgver=0.3.20
 pkgrel=0
 pkgdesc="orchard's Linux kernel, modules, device trees and initrd for Apple A9 and later (16 KiB pages)"
 url="https://github.com/OrchardLinux/orchard"
@@ -28,5 +28,5 @@ package() {
 }
 
 sha512sums="
-a781135e70a5a324dbf6418cfa2f7a245713e7d6cb625af3907f57fdc1358fc8f1161a5acfd6e4e2869929cb9d7384e8142709ed3638dc6cd98df33185657b7c  platform-$_platform-$pkgver.tar.gz
+394419b129afc0ef2e3d5f5d603f0f1c6d11ae8e5573887e22e04b60db1247cae15f29bf0dd1faae08a97dc8de614000e4182debc7d92fcbec9f17dafdbc70a3  platform-$_platform-$pkgver.tar.gz
 "
