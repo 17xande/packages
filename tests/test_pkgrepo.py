@@ -263,30 +263,110 @@ class Local(unittest.TestCase):
         self.assertEqual([name for name, row in rows.items() if row['build']], ['wlroots0.20'])
 
 
+KERNELS = ('linux-orchard-apple-16k', 'linux-orchard-apple-4k', 'linux-orchard-apple-armv7')
+
+
 class Orchard(unittest.TestCase):
     """A release of orchard is one command: every kernel package's version and checksums."""
-    def test_the_release_moves_both_bases_of_every_kernel_package(self):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.packages = Path(directory.name)
+        for name in KERNELS + ('mesa', 'omarchy-a'):
+            shutil.copytree(ROOT / 'packages' / name, self.packages / name)
+        self.fetched = []
+
+    def release(self, version):
+        """orchard release VERSION's assets, as fetch serves them."""
         layers = {f'platform-{p}.tar.gz': f'layer {p}'.encode() for p in ('apple-16k', 'apple-4k', 'apple-armv7')}
         sums = ''.join(f'{hashlib.sha256(data).hexdigest()}  ./{name}\n' for name, data in layers.items()).encode()
-        base = 'https://github.com/OrchardLinux/orchard/releases/download/v9.1.0/'
+        base = f'https://github.com/OrchardLinux/orchard/releases/download/v{version}/'
 
         def fetch(url, binary=True, **_):
+            self.fetched.append(url)
             data = sums if url == base + 'SHA256SUMS' else layers[url.removeprefix(base)]
             return data if binary else data.decode()
-        with tempfile.TemporaryDirectory() as directory:
-            packages = Path(directory)
-            for name in ('linux-orchard-apple-16k', 'linux-orchard-apple-4k', 'linux-orchard-apple-armv7', 'mesa'):
-                shutil.copytree(ROOT / 'packages' / name, packages / name)
-            with mock.patch.object(pkgrepo, 'PACKAGES', packages), mock.patch.object(pkgrepo, 'fetch', fetch), \
-                    mock.patch('sys.stdout', io.StringIO()):
-                pkgrepo.orchard_release(mock.Mock(version='v9.1.0'))
-                self.assertEqual(pkgrepo.recipe('linux-orchard-apple-4k')['version'], '9.1.0-1')
-                self.assertEqual(pkgrepo.recipe('linux-orchard-apple-4k', 'alpine')['version'], '9.1.0-r0')
-                pin = pkgrepo.pin('linux-orchard-apple-armv7')
-                self.assertEqual(pin['sha512'], hashlib.sha512(b'layer apple-armv7').hexdigest())
-                self.assertIn(pin['sha512'], pkgrepo.recipe('linux-orchard-apple-armv7', 'alpine')['text'])
-                self.assertIn(pin['sha256'], pkgrepo.recipe('linux-orchard-apple-armv7')['text'])
-                self.assertEqual(pkgrepo.recipe('mesa')['version'], pkgrepo.recipe('mesa')['version'])
+        return mock.patch.object(pkgrepo, 'fetch', fetch)
+
+    def releases(self, latest, **extra):
+        """GitHub's answers: orchard's latest release is LATEST; other repositories have none."""
+        def api(path):
+            if path == 'repos/OrchardLinux/orchard/releases/latest':
+                return {'tag_name': latest, **extra}
+            if path.startswith('repos/OrchardLinux/orchard/releases/tags/'):
+                return {'tag_name': path.rsplit('/', 1)[1], **extra}
+            raise pkgrepo.HTTPError(path, 404, 'none', None, None)
+        return mock.patch.object(pkgrepo, 'api', api)
+
+    def bump(self, **args):
+        output = io.StringIO()
+        with mock.patch.object(pkgrepo, 'PACKAGES', self.packages), mock.patch('sys.stdout', io.StringIO()), \
+                mock.patch.dict('os.environ', {}, clear=False), tempfile.NamedTemporaryFile('r') as github:
+            pkgrepo.os.environ['GITHUB_OUTPUT'] = github.name
+            pkgrepo.bump(SimpleNamespace(**{'repository': None, 'package': None, 'tag': None, **args}))
+            output.write(github.read())
+        return output.getvalue()
+
+    def pinned(self):
+        with mock.patch.object(pkgrepo, 'PACKAGES', self.packages):
+            return {name: pkgrepo.pin(name)['orchard'] for name in KERNELS}
+
+    def test_the_release_moves_both_bases_of_every_kernel_package(self):
+        with mock.patch.object(pkgrepo, 'PACKAGES', self.packages), self.release('9.1.0'), \
+                mock.patch('sys.stdout', io.StringIO()):
+            pkgrepo.orchard_release(mock.Mock(version='v9.1.0'))
+            self.assertEqual(pkgrepo.recipe('linux-orchard-apple-4k')['version'], '9.1.0-1')
+            self.assertEqual(pkgrepo.recipe('linux-orchard-apple-4k', 'alpine')['version'], '9.1.0-r0')
+            pin = pkgrepo.pin('linux-orchard-apple-armv7')
+            self.assertEqual(pin['sha512'], hashlib.sha512(b'layer apple-armv7').hexdigest())
+            self.assertIn(pin['sha512'], pkgrepo.recipe('linux-orchard-apple-armv7', 'alpine')['text'])
+            self.assertIn(pin['sha256'], pkgrepo.recipe('linux-orchard-apple-armv7')['text'])
+            self.assertEqual(pkgrepo.recipe('mesa')['version'], pkgrepo.recipe('mesa')['version'])
+
+    def test_an_older_release_moves_nothing(self):
+        with mock.patch.object(pkgrepo, 'PACKAGES', self.packages), self.release('0.0.1'), \
+                mock.patch('sys.stdout', io.StringIO()) as output:
+            before = self.pinned()
+            pkgrepo.orchard_release(mock.Mock(version='v0.0.1'))
+        self.assertEqual(self.pinned(), before)
+        self.assertEqual(self.fetched, [])
+        self.assertIn('staying', output.getvalue())
+
+    def test_orchards_announced_release_moves_the_kernel_packages(self):
+        with self.releases('v9.1.0'), self.release('9.2.0'):
+            moved = self.bump(repository='OrchardLinux/orchard', tag='v9.2.0')
+        self.assertEqual(moved, 'moved=' + ' '.join(KERNELS) + '\n')
+        self.assertEqual(set(self.pinned().values()), {'9.2.0'})
+
+    def test_the_scheduled_run_catches_up_with_orchards_latest_release(self):
+        with self.releases('v9.1.0'), self.release('9.1.0'):
+            self.assertIn('linux-orchard-apple-4k', self.bump())
+            self.assertEqual(set(self.pinned().values()), {'9.1.0'})
+            # Once current, the next run moves nothing.
+            self.assertEqual(self.bump(), 'moved=\n')
+
+    def test_an_announced_tag_older_than_the_pin_is_ignored(self):
+        with self.releases('v9.1.0'), self.release('9.1.0'):
+            self.bump()
+        with self.releases('v9.1.0'), self.release('9.0.0'):
+            self.assertEqual(self.bump(repository='OrchardLinux/orchard', tag='v9.0.0'), 'moved=\n')
+        self.assertEqual(set(self.pinned().values()), {'9.1.0'})
+
+    def test_a_prerelease_or_another_repositorys_release_moves_nothing(self):
+        with self.releases('nightly', prerelease=True), self.release('9.1.0'):
+            before = self.pinned()
+            self.assertEqual(self.bump(repository='OrchardLinux/orchard', tag='nightly'), 'moved=\n')
+            self.assertEqual(self.bump(repository='OrchardLinux/omarchy-a', tag='v9.9.9'), 'moved=\n')
+        self.assertEqual(self.pinned(), before)
+        self.assertEqual(self.fetched, [])
+
+    def test_assets_still_uploading_wait_for_the_next_run(self):
+        def fetch(url, **_):
+            raise pkgrepo.HTTPError(url, 404, 'not yet', None, None)
+        with self.releases('v9.1.0'), mock.patch.object(pkgrepo, 'fetch', fetch):
+            before = self.pinned()
+            self.assertEqual(self.bump(), 'moved=\n')
+        self.assertEqual(self.pinned(), before)
 
 
 class Releases(unittest.TestCase):

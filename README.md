@@ -107,21 +107,9 @@ silently.
 **Releases only.** A package publishes when its source tags a release, never
 for a push to the source or a nightly. A package with `"track"` in its
 `source.json` follows the releases of its source repository (`"track"` names the
-branch its first pin was taken from). The workflow *Follow sources* looks every
-20 minutes; when the newest release has a version tag (`v1.2.3`) newer than the
-published package, it moves the pin to that tag (commit, checksum, version),
-commits that to `main` and starts the build, which then builds that one
-package. A source repository can also announce a release and skip the wait:
-
-```sh
-gh api repos/OrchardLinux/packages/dispatches -f event_type=source-updated \
-  -F 'client_payload[repo]=OrchardLinux/mesa' -F 'client_payload[tag]=v27.0.0'
-```
-
-from a workflow there, which needs a token that may send this event; none
-exists yet. Still pinned to a commit until their first release: Mesa
-(OrchardLinux/mesa has no release) and folio-touch (OrchardLinux/folio needs a
-version tag newer than 0.4.0).
+branch its first pin was taken from). Still pinned to a commit until their
+first release: Mesa (OrchardLinux/mesa has no release) and folio-touch
+(OrchardLinux/folio needs a version tag newer than 0.4.0).
 
 **orchard's kernels.** `linux-orchard-PLATFORM` has an Arch and an Alpine
 recipe that fetch an orchard release's `platform-PLATFORM.tar.gz` (pinned by
@@ -129,15 +117,54 @@ checksum) and install it unchanged, with the pacman hooks, or the apk scripts
 and trigger, that run the layer's `/usr/lib/orchard/boot-entries`. Plain
 makepkg and abuild build them; nothing is compiled. Their version is orchard's
 (`0.4.0-1`, Alpine `0.4.0-r0`). A release of orchard is a new pkgver and
-checksum in both recipes, which one command writes from the release's assets:
+checksum in both recipes, which one command writes from the release's assets
+(it never moves them back to an older release):
 
 ```sh
 tools/pkgrepo orchard-release v0.4.0
 ```
 
-They are pinned to orchard 0.3.1 now, whose layer predates `boot-entries`; the
-hooks and trigger skip it where it is missing. How the packages write boot entries is orchard's
+How the packages write boot entries is orchard's
 [boot contract](https://github.com/OrchardLinux/orchard/blob/main/docs/boot-contract.md#kernel-packages).
+
+### How packages follow
+
+Nobody moves a pin by hand. When a release is published, the package that
+carries it moves on its own, and tablets get it with the next update:
+
+- an **orchard** release moves the kernel packages
+  (`linux-orchard-apple-16k`, `-4k`, `-armv7`) to that release;
+- an **Omarchy A** release moves the `omarchy-a` package to that release;
+- the other followed sources (omactivity, omacalc and the rest) move their
+  package the same way when they tag a release.
+
+(The third link of the chain is not here: a **tools** release stamps the
+installer with that release.)
+
+How: the workflow *Follow sources* moves the pin (commit or orchard version,
+checksums, `pkgver`), commits that to `main` and starts the build, which builds
+just the packages whose version is new. It does that at once when the source's
+release job announces the release, which orchard's and Omarchy A's do right
+after publishing:
+
+```sh
+gh api repos/OrchardLinux/packages/dispatches -f event_type=source-updated \
+  -F 'client_payload[repo]=OrchardLinux/orchard' -F 'client_payload[tag]=v0.4.0'
+```
+
+Sending that needs the organisation secret `ORCHARD_DISPATCH_TOKEN` (a
+fine-grained token with Actions and Contents read and write on
+OrchardLinux/omarchy-a and OrchardLinux/packages). Without it, or when the
+announcement is lost, the scheduled run finds the release anyway: every 20
+minutes it compares each source's latest release with the pin, orchard's
+included, and moves what is behind. A pin never moves back: a tag older than
+the pin, a nightly or a pre-release is ignored.
+
+To check after a release: *Follow sources* has a run started by
+`repository_dispatch` (or a scheduled one) that committed "…: the source's new
+release" to `main`, the *Build and publish* run after it is green, and
+`pacman -Si linux-orchard-apple-16k omarchy-a` on a tablet shows the new
+version.
 
 **Arch moves underneath.** Mesa runs on the LLVM it was built with, and
 pacman refuses an update that would break that. Every six hours *Follow
