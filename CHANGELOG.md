@@ -12,6 +12,13 @@ to `main` publishes every changed version at once, so when merging, rename
 
 ## Unreleased
 
+### Updates follow releases
+
+- The kernel packages and `omarchy-a` move to a new orchard or Omarchy A
+  release within minutes of it being published, so Update > Omarchy offers
+  it the same hour. The kernel packages no longer wait for someone to move
+  them by hand.
+
 ### labwc 1:0.20.2-13
 
 - A fast swipe up from the bottom edge no longer plays the overview on the
