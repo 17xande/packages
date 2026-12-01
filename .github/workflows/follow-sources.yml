@@ -4,11 +4,10 @@ name: Follow sources
 # - a source repository that a package follows (packages/NAME/source.json,
 #   "track") made a release: the pin moves to that release's tag, is committed
 #   to main, and the build builds that package. Pushes to a source publish
-#   nothing. Found by polling, and at once when the source repository sends
-#   `source-updated` (repository_dispatch with client_payload
-#   {"repo": "OrchardLinux/omarchy-a", "tag": "v0.4.0"}), which orchard's and
-#   Omarchy A's release jobs do after publishing (README, "How packages
-#   follow");
+#   nothing. Found by polling, and at once when a maintainer sends
+#   `source-updated` by hand (repository_dispatch with client_payload
+#   {"repo": "OrchardLinux/omarchy-a", "tag": "v0.4.0"}; README, "How
+#   packages follow"); no source repository sends it;
 # - orchard made a release: the kernel packages (linux-orchard-PLATFORM) move
 #   to it, as `tools/pkgrepo orchard-release VERSION` moves them, committed and
 #   built the same way. At once on `source-updated` with
